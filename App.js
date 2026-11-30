@@ -4,6 +4,7 @@ import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { StatusBar } from 'expo-status-bar';
 import HomeScreen from './src/screens/HomeScreen';
+import DocumentFormScreen from './src/screens/DocumentFormScreen';
 import { getDb } from './src/db';
 
 const Stack = createNativeStackNavigator();
@@ -30,7 +31,7 @@ export default function App() {
           component={HomeScreen}
           options={{ title: 'Document Expiry Reminder' }}
         />
-        <Stack.Screen name="Form" component={ComingSoon} />
+        <Stack.Screen name="Form" component={DocumentFormScreen} />
         <Stack.Screen name="Settings" component={ComingSoon} />
       </Stack.Navigator>
     </NavigationContainer>
