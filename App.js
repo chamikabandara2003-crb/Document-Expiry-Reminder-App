@@ -1,20 +1,38 @@
+import React, { useEffect } from 'react';
+import { View, Text } from 'react-native';
+import { NavigationContainer } from '@react-navigation/native';
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text, View } from 'react-native';
+import HomeScreen from './src/screens/HomeScreen';
+import { getDb } from './src/db';
 
-export default function App() {
+const Stack = createNativeStackNavigator();
+
+function ComingSoon() {
   return (
-    <View style={styles.container}>
-      <Text>Open up App.js to start working on your app chami!</Text>
-      <StatusBar style="auto" />
+    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+      <Text>Coming soon</Text>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fff',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-});
+export default function App() {
+  useEffect(() => {
+    getDb();
+  }, []);
+
+  return (
+    <NavigationContainer>
+      <StatusBar style="dark" />
+      <Stack.Navigator>
+        <Stack.Screen
+          name="Home"
+          component={HomeScreen}
+          options={{ title: 'Document Expiry Reminder' }}
+        />
+        <Stack.Screen name="Form" component={ComingSoon} />
+        <Stack.Screen name="Settings" component={ComingSoon} />
+      </Stack.Navigator>
+    </NavigationContainer>
+  );
+}
