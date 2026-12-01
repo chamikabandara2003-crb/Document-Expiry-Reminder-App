@@ -2,7 +2,7 @@ import React, { useCallback, useLayoutEffect, useState } from 'react';
 import { View, Text, FlatList, TouchableOpacity, StyleSheet } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { getAllDocuments } from '../db';
-import { getStatus, describeDays, STATUS, STATUS_COLORS } from '../utils';
+import { getStatus, daysUntil, STATUS, STATUS_COLORS } from '../utils';
 
 const PRIMARY = '#2f5fd0';
 const BG = '#f3f5fb';
@@ -55,28 +55,40 @@ export default function HomeScreen({ navigation }) {
 
   const renderItem = ({ item }) => {
     const color = STATUS_COLORS[item.status];
+    const n = daysUntil(item.expiry_date);
+    const big = Math.abs(n);
+    const small = n < 0 ? 'days ago' : big === 1 ? 'day left' : 'days left';
     return (
       <TouchableOpacity
-        activeOpacity={0.8}
+        activeOpacity={0.85}
         style={[styles.card, styles.shadow]}
         onPress={() => navigation.navigate('Form', { id: item.id })}
       >
-        <View style={[styles.strip, { backgroundColor: color }]} />
-        <View style={styles.iconWrap}>
+        <View style={[styles.iconWrap, { backgroundColor: STATUS_BG[item.status] }]}>
           <Text style={styles.icon}>{ICONS[item.category] || '📄'}</Text>
         </View>
+
         <View style={{ flex: 1 }}>
           <Text style={styles.name} numberOfLines={1}>
             {item.name}
           </Text>
           <Text style={styles.sub}>{item.category}</Text>
-          <Text style={styles.sub}>Expires {item.expiry_date}</Text>
-        </View>
-        <View style={{ alignItems: 'flex-end' }}>
-          <View style={[styles.badge, { backgroundColor: STATUS_BG[item.status] }]}>
-            <Text style={[styles.badgeText, { color }]}>{item.status}</Text>
+          <View style={styles.metaRow}>
+            <View style={[styles.dot, { backgroundColor: color }]} />
+            <Text style={[styles.statusText, { color }]}>{item.status}</Text>
           </View>
-          <Text style={[styles.days, { color }]}>{describeDays(item.expiry_date)}</Text>
+          <Text style={styles.date}>Expires {item.expiry_date}</Text>
+        </View>
+
+        <View style={[styles.daysBox, { backgroundColor: STATUS_BG[item.status] }]}>
+          {n === 0 ? (
+            <Text style={[styles.daysSmall, { color, fontSize: 14, fontWeight: '800' }]}>Today</Text>
+          ) : (
+            <>
+              <Text style={[styles.daysBig, { color }]}>{big}</Text>
+              <Text style={[styles.daysSmall, { color }]}>{small}</Text>
+            </>
+          )}
         </View>
       </TouchableOpacity>
     );
@@ -89,6 +101,7 @@ export default function HomeScreen({ navigation }) {
         <Text style={styles.heroSub}>
           {docs.length} document{docs.length === 1 ? '' : 's'} tracked
         </Text>
+
         <View style={styles.tiles}>
           {TILES.map((s) => {
             const active = filter === s;
@@ -146,8 +159,8 @@ const styles = StyleSheet.create({
   shadow: {
     shadowColor: '#1c2333',
     shadowOpacity: 0.08,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 3 },
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
     elevation: 3,
   },
   hero: {
@@ -155,10 +168,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 4,
     paddingBottom: 22,
-    borderBottomLeftRadius: 24,
-    borderBottomRightRadius: 24,
+    borderBottomLeftRadius: 28,
+    borderBottomRightRadius: 28,
   },
-  heroTitle: { color: '#fff', fontSize: 24, fontWeight: '700' },
+  heroTitle: { color: '#fff', fontSize: 26, fontWeight: '800' },
   heroSub: { color: '#cfdcff', fontSize: 14, marginTop: 2, marginBottom: 16 },
   tiles: { flexDirection: 'row', gap: 10 },
   tile: {
@@ -176,28 +189,35 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#fff',
-    borderRadius: 16,
+    borderRadius: 18,
     padding: 14,
-    paddingLeft: 18,
     marginBottom: 12,
-    overflow: 'hidden',
   },
-  strip: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 5 },
   iconWrap: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
-    backgroundColor: BG,
+    width: 52,
+    height: 52,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,
   },
-  icon: { fontSize: 22 },
-  name: { fontSize: 16, fontWeight: '700', color: TEXT, marginBottom: 2 },
-  sub: { fontSize: 13, color: MUTED },
-  badge: { borderRadius: 10, paddingHorizontal: 10, paddingVertical: 4 },
-  badgeText: { fontSize: 12, fontWeight: '700' },
-  days: { fontSize: 12, marginTop: 6, fontWeight: '600' },
+  icon: { fontSize: 26 },
+  name: { fontSize: 16, fontWeight: '700', color: TEXT },
+  sub: { fontSize: 13, color: MUTED, marginTop: 1 },
+  metaRow: { flexDirection: 'row', alignItems: 'center', marginTop: 6 },
+  dot: { width: 8, height: 8, borderRadius: 4, marginRight: 6 },
+  statusText: { fontSize: 12, fontWeight: '700' },
+  date: { fontSize: 12, color: MUTED, marginTop: 2 },
+  daysBox: {
+    minWidth: 68,
+    paddingVertical: 10,
+    paddingHorizontal: 8,
+    borderRadius: 14,
+    alignItems: 'center',
+    marginLeft: 10,
+  },
+  daysBig: { fontSize: 24, fontWeight: '800' },
+  daysSmall: { fontSize: 11, fontWeight: '600', marginTop: 1 },
   emptyWrap: { alignItems: 'center', marginTop: 50, paddingHorizontal: 30 },
   emptyIcon: { fontSize: 54, marginBottom: 10 },
   emptyTitle: { fontSize: 18, fontWeight: '700', color: TEXT, marginBottom: 6 },
@@ -207,8 +227,8 @@ const styles = StyleSheet.create({
     right: 20,
     bottom: 28,
     backgroundColor: PRIMARY,
-    paddingHorizontal: 22,
-    paddingVertical: 15,
+    paddingHorizontal: 24,
+    paddingVertical: 16,
     borderRadius: 30,
   },
   fabText: { color: '#fff', fontSize: 16, fontWeight: '700' },

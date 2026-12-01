@@ -1,10 +1,6 @@
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
-import { getAllDocuments, getSetting, setNotificationId } from './db';
-import { parseISODate } from './utils';
-
-let channelId = null;
-let categoriesReady = false;
+import { getAllDocuments, setNotificationId, getSetting } from './db';
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -15,46 +11,24 @@ Notifications.setNotificationHandler({
   }),
 });
 
-async function setupCategories() {
-  if (categoriesReady) return;
-  try {
-    await Notifications.setNotificationCategoryAsync('call', [
-      {
-        identifier: 'answer',
-        buttonTitle: 'Answer',
-        options: { opensAppToForeground: true },
-      },
-      {
-        identifier: 'decline',
-        buttonTitle: 'Decline',
-        options: { opensAppToForeground: false, isDestructive: true },
-      },
-    ]);
-    categoriesReady = true;
-  } catch (e) {}
-}
+let channelId = null;
 
 export async function requestPermissions() {
   try {
-    if (Platform.OS === 'android' && !channelId) {
-      try {
-        await Notifications.setNotificationChannelAsync('default', {
-          name: 'Document reminders',
-          importance: Notifications.AndroidImportance.HIGH,
-        });
-        channelId = 'default';
-      } catch (e) {
-        channelId = null;
-      }
+    if (Platform.OS === 'android') {
+      await Notifications.setNotificationChannelAsync('reminders', {
+        name: 'Document reminders',
+        importance: Notifications.AndroidImportance.MAX,
+      });
+      channelId = 'reminders';
     }
-    await setupCategories();
-    const current = await Notifications.getPermissionsAsync();
-    if (current.granted) return true;
-    const req = await Notifications.requestPermissionsAsync();
-    return req.granted;
   } catch (e) {
-    return false;
+    channelId = null;
   }
+  const current = await Notifications.getPermissionsAsync();
+  if (current.granted) return true;
+  const asked = await Notifications.requestPermissionsAsync();
+  return asked.granted;
 }
 
 function withChannel(trigger) {
@@ -62,43 +36,11 @@ function withChannel(trigger) {
 }
 
 export async function getReminderSettings() {
-  const enabled = (await getSetting('remindersEnabled', 'true')) === 'true';
-  const daysBefore = parseInt(await getSetting('daysBefore', '7'), 10);
-  const style = await getSetting('reminderStyle', 'notification');
-  return { enabled, daysBefore, style };
-}
-
-export function buildContent(style, doc) {
-  const data = {
-    type: style,
-    docId: doc.id,
-    name: doc.name,
-    category: doc.category,
-    expiryDate: doc.expiry_date,
-  };
-  if (style === 'call') {
-    return {
-      title: 'Incoming reminder call',
-      body: `${doc.name} (${doc.category}) expires on ${doc.expiry_date}.`,
-      sound: 'default',
-      categoryIdentifier: 'call',
-      data,
-    };
-  }
-  if (style === 'alarm') {
-    return {
-      title: 'Alarm: document expiring',
-      body: `${doc.name} (${doc.category}) expires on ${doc.expiry_date}.`,
-      sound: 'default',
-      data,
-    };
-  }
-  return {
-    title: 'Document expiring soon',
-    body: `${doc.name} (${doc.category}) expires on ${doc.expiry_date}.`,
-    sound: 'default',
-    data,
-  };
+  const enabledRaw = await getSetting('remindersEnabled', true);
+  const daysRaw = await getSetting('daysBefore', 7);
+  const enabled = !(enabledRaw === false || enabledRaw === 'false' || enabledRaw === 0 || enabledRaw === '0');
+  const daysBefore = Number(daysRaw) || 7;
+  return { enabled, daysBefore };
 }
 
 export async function cancelReminder(doc) {
@@ -107,38 +49,33 @@ export async function cancelReminder(doc) {
       await Notifications.cancelScheduledNotificationAsync(doc.notification_id);
     } catch (e) {}
   }
+  if (doc && doc.id) {
+    await setNotificationId(doc.id, null);
+  }
 }
 
 export async function scheduleReminder(doc) {
   await cancelReminder(doc);
-  const { enabled, daysBefore, style } = await getReminderSettings();
-  if (!enabled) {
-    await setNotificationId(doc.id, null);
-    return;
-  }
+  const { enabled, daysBefore } = await getReminderSettings();
+  if (!enabled) return;
 
-  const trigger = parseISODate(doc.expiry_date);
-  trigger.setDate(trigger.getDate() - daysBefore);
-  trigger.setHours(9, 0, 0, 0);
+  const [y, m, d] = doc.expiry_date.split('-').map(Number);
+  const when = new Date(y, m - 1, d - daysBefore, 9, 0, 0);
+  if (when.getTime() <= Date.now()) return;
 
-  if (trigger.getTime() <= Date.now()) {
-    await setNotificationId(doc.id, null);
-    return;
-  }
-
-  try {
-    await setupCategories();
-    const id = await Notifications.scheduleNotificationAsync({
-      content: buildContent(style, doc),
-      trigger: withChannel({
-        type: Notifications.SchedulableTriggerInputTypes.DATE,
-        date: trigger,
-      }),
-    });
-    await setNotificationId(doc.id, id);
-  } catch (e) {
-    await setNotificationId(doc.id, null);
-  }
+  const id = await Notifications.scheduleNotificationAsync({
+    content: {
+      title: 'Document expiring soon',
+      body: `${doc.name} (${doc.category}) expires on ${doc.expiry_date}.`,
+      sound: true,
+      data: { docId: doc.id },
+    },
+    trigger: withChannel({
+      type: Notifications.SchedulableTriggerInputTypes.DATE,
+      date: when,
+    }),
+  });
+  await setNotificationId(doc.id, id);
 }
 
 export async function rescheduleAll() {
@@ -149,16 +86,12 @@ export async function rescheduleAll() {
 }
 
 export async function sendTestNotification() {
-  const { style } = await getReminderSettings();
-  await setupCategories();
-  const sample = {
-    id: 0,
-    name: 'Passport',
-    category: 'Passport',
-    expiry_date: 'in 7 days',
-  };
   await Notifications.scheduleNotificationAsync({
-    content: buildContent(style, sample),
+    content: {
+      title: 'Document expiring soon',
+      body: 'Passport expires in 7 days. This is a test reminder.',
+      sound: true,
+    },
     trigger: withChannel({
       type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
       seconds: 5,

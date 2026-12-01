@@ -1,14 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import {
-  View,
-  Text,
-  Switch,
-  TouchableOpacity,
-  StyleSheet,
-  Alert,
-  ScrollView,
-} from 'react-native';
-import { getSetting, setSetting } from '../db';
+import { View, Text, Switch, TouchableOpacity, StyleSheet, Alert, ScrollView } from 'react-native';
+import { setSetting } from '../db';
 import {
   getReminderSettings,
   rescheduleAll,
@@ -24,38 +16,15 @@ const BORDER = '#e3e7f0';
 
 const OPTIONS = [1, 3, 7, 14, 30];
 
-const STYLES = [
-  {
-    key: 'notification',
-    icon: '🔔',
-    title: 'Notification',
-    text: 'A normal notification at 9:00 AM.',
-  },
-  {
-    key: 'alarm',
-    icon: '⏰',
-    title: 'Alarm',
-    text: 'An alarm style notification that gets your attention.',
-  },
-  {
-    key: 'call',
-    icon: '📞',
-    title: 'Phone call',
-    text: 'Looks like an incoming call with Answer and Decline buttons.',
-  },
-];
-
 export default function SettingsScreen() {
   const [enabled, setEnabled] = useState(true);
   const [daysBefore, setDaysBefore] = useState(7);
-  const [style, setStyle] = useState('notification');
 
   useEffect(() => {
     getReminderSettings().then((s) => {
       setEnabled(s.enabled);
       setDaysBefore(s.daysBefore);
     });
-    getSetting('reminderStyle', 'notification').then(setStyle);
   }, []);
 
   const toggle = async (value) => {
@@ -74,12 +43,6 @@ export default function SettingsScreen() {
   const choose = async (days) => {
     setDaysBefore(days);
     await setSetting('daysBefore', days);
-    await rescheduleAll();
-  };
-
-  const chooseStyle = async (key) => {
-    setStyle(key);
-    await setSetting('reminderStyle', key);
     await rescheduleAll();
   };
 
@@ -109,11 +72,7 @@ export default function SettingsScreen() {
           <TouchableOpacity
             key={d}
             disabled={!enabled}
-            style={[
-              styles.chip,
-              daysBefore === d && styles.chipActive,
-              !enabled && { opacity: 0.4 },
-            ]}
+            style={[styles.chip, daysBefore === d && styles.chipActive, !enabled && { opacity: 0.4 }]}
             onPress={() => choose(d)}
           >
             <Text style={[styles.chipText, daysBefore === d && { color: '#fff' }]}>
@@ -123,39 +82,9 @@ export default function SettingsScreen() {
         ))}
       </View>
 
-      <Text style={styles.section}>Reminder style</Text>
-      {STYLES.map((s) => {
-        const active = style === s.key;
-        return (
-          <TouchableOpacity
-            key={s.key}
-            disabled={!enabled}
-            activeOpacity={0.85}
-            style={[
-              styles.styleCard,
-              styles.shadow,
-              active && styles.styleCardActive,
-              !enabled && { opacity: 0.4 },
-            ]}
-            onPress={() => chooseStyle(s.key)}
-          >
-            <View style={[styles.styleIcon, active && { backgroundColor: '#dbe6ff' }]}>
-              <Text style={{ fontSize: 22 }}>{s.icon}</Text>
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.cardTitle, active && { color: PRIMARY }]}>{s.title}</Text>
-              <Text style={styles.cardText}>{s.text}</Text>
-            </View>
-            <View style={[styles.radio, active && styles.radioActive]}>
-              {active ? <View style={styles.radioDot} /> : null}
-            </View>
-          </TouchableOpacity>
-        );
-      })}
-
       <Text style={styles.note}>
-        Reminders are sent at 9:00 AM on the selected day, even when the phone is locked. All data
-        stays on this phone.
+        A notification is sent at 9:00 AM on the selected day, even when the phone is locked. All
+        data stays on this phone.
       </Text>
 
       <TouchableOpacity style={[styles.testBtn, styles.shadow]} onPress={test}>
@@ -190,39 +119,7 @@ const styles = StyleSheet.create({
   },
   chipActive: { backgroundColor: PRIMARY, borderColor: PRIMARY },
   chipText: { color: TEXT, fontWeight: '600' },
-  styleCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#fff',
-    borderRadius: 16,
-    borderWidth: 2,
-    borderColor: 'transparent',
-    padding: 14,
-    marginBottom: 12,
-  },
-  styleCardActive: { borderColor: PRIMARY, backgroundColor: '#f2f6ff' },
-  styleIcon: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
-    backgroundColor: BG,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
-  },
-  radio: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    borderWidth: 2,
-    borderColor: '#c3cadb',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginLeft: 8,
-  },
-  radioActive: { borderColor: PRIMARY },
-  radioDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: PRIMARY },
-  note: { marginTop: 8, color: MUTED, fontSize: 13, lineHeight: 19 },
+  note: { marginTop: 20, color: MUTED, fontSize: 13, lineHeight: 19 },
   testBtn: {
     marginTop: 22,
     backgroundColor: PRIMARY,
