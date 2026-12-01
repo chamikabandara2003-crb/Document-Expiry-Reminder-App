@@ -18,8 +18,16 @@ export default function App() {
 
   return (
     <NavigationContainer>
-      <StatusBar style="dark" />
-      <Stack.Navigator>
+      <StatusBar style="light" />
+      <Stack.Navigator
+        screenOptions={{
+          headerStyle: { backgroundColor: '#2f5fd0' },
+          headerTintColor: '#fff',
+          headerTitleStyle: { fontWeight: '700' },
+          headerShadowVisible: false,
+          contentStyle: { backgroundColor: '#f3f5fb' },
+        }}
+      >
         <Stack.Screen
           name="Home"
           component={HomeScreen}

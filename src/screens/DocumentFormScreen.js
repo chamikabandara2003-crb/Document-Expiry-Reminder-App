@@ -17,6 +17,21 @@ import { pickImage, recognizeText } from '../ocr';
 import { extractDates } from '../dateParser';
 import { CATEGORIES, toISODate, parseISODate } from '../utils';
 
+const PRIMARY = '#2f5fd0';
+const BG = '#f3f5fb';
+const TEXT = '#1c2333';
+const MUTED = '#6b7488';
+const BORDER = '#e3e7f0';
+
+const ICONS = {
+  Passport: '🛂',
+  'ID Card': '🆔',
+  'Driving License': '🚗',
+  Insurance: '🛡️',
+  Certificate: '🎓',
+  Other: '📄',
+};
+
 export default function DocumentFormScreen({ route, navigation }) {
   const id = route.params?.id;
   const [name, setName] = useState('');
@@ -153,70 +168,89 @@ export default function DocumentFormScreen({ route, navigation }) {
   };
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={{ padding: 16 }}>
+    <ScrollView style={styles.container} contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
       <TouchableOpacity style={styles.scanBtn} onPress={startScan} disabled={scanning}>
         {scanning ? (
           <View style={styles.scanRow}>
-            <ActivityIndicator color="#2f5fd0" />
+            <ActivityIndicator color={PRIMARY} />
             <Text style={styles.scanText}>  Reading document...</Text>
           </View>
         ) : (
-          <Text style={styles.scanText}>Scan document to fill dates</Text>
+          <View style={styles.scanRow}>
+            <Text style={styles.scanIcon}>📷</Text>
+            <View>
+              <Text style={styles.scanText}>Scan document</Text>
+              <Text style={styles.scanSub}>Fill the dates automatically from a photo</Text>
+            </View>
+          </View>
         )}
       </TouchableOpacity>
 
-      <Text style={styles.label}>Document name</Text>
-      <TextInput
-        style={styles.input}
-        value={name}
-        onChangeText={setName}
-        placeholder="e.g. My Passport"
-      />
+      <View style={[styles.card, styles.shadow]}>
+        <Text style={styles.label}>Document name</Text>
+        <TextInput
+          style={styles.input}
+          value={name}
+          onChangeText={setName}
+          placeholder="e.g. My Passport"
+          placeholderTextColor="#a3abbd"
+        />
 
-      <Text style={styles.label}>Category</Text>
-      <View style={styles.chips}>
-        {CATEGORIES.map((c) => (
-          <TouchableOpacity
-            key={c}
-            style={[styles.chip, category === c && styles.chipActive]}
-            onPress={() => setCategory(c)}
-          >
-            <Text style={[styles.chipText, category === c && { color: '#fff' }]}>{c}</Text>
-          </TouchableOpacity>
-        ))}
+        <Text style={styles.label}>Category</Text>
+        <View style={styles.chips}>
+          {CATEGORIES.map((c) => (
+            <TouchableOpacity
+              key={c}
+              style={[styles.chip, category === c && styles.chipActive]}
+              onPress={() => setCategory(c)}
+            >
+              <Text style={[styles.chipText, category === c && { color: '#fff' }]}>
+                {ICONS[c] || '📄'} {c}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        <View style={styles.dateRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.label}>Issue date</Text>
+            <TouchableOpacity style={styles.dateBox} onPress={() => openPicker('issue')}>
+              <Text style={styles.dateIcon}>📅</Text>
+              <Text style={styles.dateText}>{toISODate(issueDate)}</Text>
+            </TouchableOpacity>
+          </View>
+          <View style={{ width: 12 }} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.label}>Expiry date</Text>
+            <TouchableOpacity style={styles.dateBox} onPress={() => openPicker('expiry')}>
+              <Text style={styles.dateIcon}>⏳</Text>
+              <Text style={styles.dateText}>{toISODate(expiryDate)}</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {Platform.OS === 'ios' && picker && (
+          <View>
+            <DateTimePicker
+              value={picker === 'issue' ? issueDate : expiryDate}
+              mode="date"
+              display="inline"
+              onChange={onIosChange}
+            />
+            <TouchableOpacity style={styles.doneBtn} onPress={() => setPicker(null)}>
+              <Text style={styles.btnText}>Done</Text>
+            </TouchableOpacity>
+          </View>
+        )}
       </View>
 
-      <Text style={styles.label}>Issue date</Text>
-      <TouchableOpacity style={styles.input} onPress={() => openPicker('issue')}>
-        <Text>{toISODate(issueDate)}</Text>
-      </TouchableOpacity>
-
-      <Text style={styles.label}>Expiry date</Text>
-      <TouchableOpacity style={styles.input} onPress={() => openPicker('expiry')}>
-        <Text>{toISODate(expiryDate)}</Text>
-      </TouchableOpacity>
-
-      {Platform.OS === 'ios' && picker && (
-        <View>
-          <DateTimePicker
-            value={picker === 'issue' ? issueDate : expiryDate}
-            mode="date"
-            display="inline"
-            onChange={onIosChange}
-          />
-          <TouchableOpacity style={styles.doneBtn} onPress={() => setPicker(null)}>
-            <Text style={styles.btnText}>Done</Text>
-          </TouchableOpacity>
-        </View>
-      )}
-
-      <TouchableOpacity style={styles.saveBtn} onPress={save}>
-        <Text style={styles.btnText}>Save</Text>
+      <TouchableOpacity style={[styles.saveBtn, styles.shadow]} onPress={save}>
+        <Text style={styles.btnText}>Save document</Text>
       </TouchableOpacity>
 
       {id ? (
         <TouchableOpacity style={styles.deleteBtn} onPress={remove}>
-          <Text style={styles.btnText}>Delete</Text>
+          <Text style={styles.deleteText}>Delete document</Text>
         </TouchableOpacity>
       ) : null}
     </ScrollView>
@@ -224,43 +258,69 @@ export default function DocumentFormScreen({ route, navigation }) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f4f6fa' },
+  container: { flex: 1, backgroundColor: BG },
+  shadow: {
+    shadowColor: '#1c2333',
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 3,
+  },
   scanBtn: {
     backgroundColor: '#e8efff',
-    borderWidth: 1,
-    borderColor: '#2f5fd0',
+    borderWidth: 1.5,
+    borderColor: PRIMARY,
     borderStyle: 'dashed',
-    padding: 14,
-    borderRadius: 12,
-    alignItems: 'center',
+    padding: 16,
+    borderRadius: 16,
+    marginBottom: 16,
   },
   scanRow: { flexDirection: 'row', alignItems: 'center' },
-  scanText: { color: '#2f5fd0', fontWeight: '600', fontSize: 15 },
-  label: { fontWeight: '600', marginTop: 14, marginBottom: 6 },
+  scanIcon: { fontSize: 28, marginRight: 14 },
+  scanText: { color: PRIMARY, fontWeight: '700', fontSize: 16 },
+  scanSub: { color: MUTED, fontSize: 12, marginTop: 2 },
+  card: { backgroundColor: '#fff', borderRadius: 16, padding: 16 },
+  label: { fontWeight: '600', color: TEXT, marginTop: 14, marginBottom: 8, fontSize: 14 },
   input: {
-    backgroundColor: '#fff',
-    borderRadius: 10,
-    padding: 12,
+    backgroundColor: BG,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
     borderWidth: 1,
-    borderColor: '#dde1ea',
+    borderColor: BORDER,
+    fontSize: 15,
+    color: TEXT,
   },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: {
     paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingVertical: 9,
     borderRadius: 20,
-    backgroundColor: '#fff',
+    backgroundColor: BG,
     borderWidth: 1,
-    borderColor: '#dde1ea',
+    borderColor: BORDER,
   },
-  chipActive: { backgroundColor: '#2f5fd0', borderColor: '#2f5fd0' },
-  chipText: { color: '#333' },
-  saveBtn: {
-    backgroundColor: '#2f5fd0',
-    padding: 14,
-    borderRadius: 12,
+  chipActive: { backgroundColor: PRIMARY, borderColor: PRIMARY },
+  chipText: { color: TEXT, fontSize: 13 },
+  dateRow: { flexDirection: 'row' },
+  dateBox: {
+    flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 24,
+    backgroundColor: BG,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 13,
+    borderWidth: 1,
+    borderColor: BORDER,
+  },
+  dateIcon: { fontSize: 16, marginRight: 8 },
+  dateText: { color: TEXT, fontSize: 14, fontWeight: '600' },
+  saveBtn: {
+    backgroundColor: PRIMARY,
+    padding: 16,
+    borderRadius: 14,
+    alignItems: 'center',
+    marginTop: 20,
   },
   doneBtn: {
     backgroundColor: '#555',
@@ -270,11 +330,14 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   deleteBtn: {
-    backgroundColor: '#d64545',
-    padding: 14,
-    borderRadius: 12,
+    padding: 16,
+    borderRadius: 14,
     alignItems: 'center',
     marginTop: 12,
+    borderWidth: 1.5,
+    borderColor: '#d64545',
+    backgroundColor: '#fff',
   },
-  btnText: { color: '#fff', fontWeight: '600', fontSize: 15 },
+  btnText: { color: '#fff', fontWeight: '700', fontSize: 16 },
+  deleteText: { color: '#d64545', fontWeight: '700', fontSize: 16 },
 });

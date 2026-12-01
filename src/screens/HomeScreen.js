@@ -1,11 +1,47 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useLayoutEffect, useState } from 'react';
 import { View, Text, FlatList, TouchableOpacity, StyleSheet } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { getAllDocuments } from '../db';
 import { getStatus, describeDays, STATUS, STATUS_COLORS } from '../utils';
 
+const PRIMARY = '#2f5fd0';
+const BG = '#f3f5fb';
+const TEXT = '#1c2333';
+const MUTED = '#6b7488';
+
+const STATUS_BG = {
+  [STATUS.VALID]: '#e6f6ec',
+  [STATUS.EXPIRING]: '#fdf3df',
+  [STATUS.EXPIRED]: '#fbe9e9',
+};
+
+const ICONS = {
+  Passport: '🛂',
+  'ID Card': '🆔',
+  'Driving License': '🚗',
+  Insurance: '🛡️',
+  Certificate: '🎓',
+  Other: '📄',
+};
+
+const TILES = [STATUS.VALID, STATUS.EXPIRING, STATUS.EXPIRED];
+
 export default function HomeScreen({ navigation }) {
   const [docs, setDocs] = useState([]);
+  const [filter, setFilter] = useState(null);
+
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      headerRight: () => (
+        <TouchableOpacity
+          onPress={() => navigation.navigate('Settings')}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+        >
+          <Text style={{ fontSize: 22 }}>⚙️</Text>
+        </TouchableOpacity>
+      ),
+    });
+  }, [navigation]);
 
   useFocusEffect(
     useCallback(() => {
@@ -15,106 +51,165 @@ export default function HomeScreen({ navigation }) {
 
   const withStatus = docs.map((d) => ({ ...d, status: getStatus(d.expiry_date) }));
   const count = (s) => withStatus.filter((d) => d.status === s).length;
+  const list = filter ? withStatus.filter((d) => d.status === filter) : withStatus;
 
-  const renderItem = ({ item }) => (
-    <TouchableOpacity
-      style={styles.card}
-      onPress={() => navigation.navigate('Form', { id: item.id })}
-    >
-      <View style={{ flex: 1 }}>
-        <Text style={styles.name}>{item.name}</Text>
-        <Text style={styles.sub}>
-          {item.category} · Expires {item.expiry_date}
-        </Text>
-        <Text style={styles.sub}>{describeDays(item.expiry_date)}</Text>
-      </View>
-      <View style={[styles.badge, { backgroundColor: STATUS_COLORS[item.status] }]}>
-        <Text style={styles.badgeText}>{item.status}</Text>
-      </View>
-    </TouchableOpacity>
-  );
+  const renderItem = ({ item }) => {
+    const color = STATUS_COLORS[item.status];
+    return (
+      <TouchableOpacity
+        activeOpacity={0.8}
+        style={[styles.card, styles.shadow]}
+        onPress={() => navigation.navigate('Form', { id: item.id })}
+      >
+        <View style={[styles.strip, { backgroundColor: color }]} />
+        <View style={styles.iconWrap}>
+          <Text style={styles.icon}>{ICONS[item.category] || '📄'}</Text>
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.name} numberOfLines={1}>
+            {item.name}
+          </Text>
+          <Text style={styles.sub}>{item.category}</Text>
+          <Text style={styles.sub}>Expires {item.expiry_date}</Text>
+        </View>
+        <View style={{ alignItems: 'flex-end' }}>
+          <View style={[styles.badge, { backgroundColor: STATUS_BG[item.status] }]}>
+            <Text style={[styles.badgeText, { color }]}>{item.status}</Text>
+          </View>
+          <Text style={[styles.days, { color }]}>{describeDays(item.expiry_date)}</Text>
+        </View>
+      </TouchableOpacity>
+    );
+  };
 
   return (
     <View style={styles.container}>
-      <View style={styles.summaryRow}>
-        {[STATUS.VALID, STATUS.EXPIRING, STATUS.EXPIRED].map((s) => (
-          <View key={s} style={[styles.summary, { borderColor: STATUS_COLORS[s] }]}>
-            <Text style={[styles.summaryNum, { color: STATUS_COLORS[s] }]}>{count(s)}</Text>
-            <Text style={styles.summaryLabel}>{s}</Text>
-          </View>
-        ))}
+      <View style={styles.hero}>
+        <Text style={styles.heroTitle}>Your documents</Text>
+        <Text style={styles.heroSub}>
+          {docs.length} document{docs.length === 1 ? '' : 's'} tracked
+        </Text>
+        <View style={styles.tiles}>
+          {TILES.map((s) => {
+            const active = filter === s;
+            return (
+              <TouchableOpacity
+                key={s}
+                activeOpacity={0.85}
+                style={[
+                  styles.tile,
+                  active && { borderColor: STATUS_COLORS[s], backgroundColor: STATUS_BG[s] },
+                ]}
+                onPress={() => setFilter(active ? null : s)}
+              >
+                <Text style={[styles.tileNum, { color: STATUS_COLORS[s] }]}>{count(s)}</Text>
+                <Text style={styles.tileLabel}>{s}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
       </View>
 
       <FlatList
-        data={withStatus}
+        data={list}
         keyExtractor={(item) => String(item.id)}
         renderItem={renderItem}
-        contentContainerStyle={{ paddingBottom: 100 }}
+        contentContainerStyle={{ padding: 16, paddingBottom: 110 }}
         ListEmptyComponent={
-          <Text style={styles.empty}>
-            No documents yet. Tap "+ Add Document" to add your first one.
-          </Text>
+          <View style={styles.emptyWrap}>
+            <Text style={styles.emptyIcon}>📂</Text>
+            <Text style={styles.emptyTitle}>
+              {filter ? `No ${filter.toLowerCase()} documents` : 'No documents yet'}
+            </Text>
+            <Text style={styles.emptyText}>
+              {filter
+                ? 'Tap the tile again to see all documents.'
+                : 'Tap "+ Add Document" to add your first one.'}
+            </Text>
+          </View>
         }
       />
 
-      <View style={styles.footer}>
-        <TouchableOpacity
-          style={[styles.btn, { flex: 1 }]}
-          onPress={() => navigation.navigate('Form', {})}
-        >
-          <Text style={styles.btnText}>+ Add Document</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.btn, styles.btnAlt]}
-          onPress={() => navigation.navigate('Settings')}
-        >
-          <Text style={styles.btnText}>Settings</Text>
-        </TouchableOpacity>
-      </View>
+      <TouchableOpacity
+        activeOpacity={0.9}
+        style={[styles.fab, styles.shadow]}
+        onPress={() => navigation.navigate('Form', {})}
+      >
+        <Text style={styles.fabText}>+ Add Document</Text>
+      </TouchableOpacity>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f4f6fa', padding: 16 },
-  summaryRow: { flexDirection: 'row', gap: 8, marginBottom: 16 },
-  summary: {
+  container: { flex: 1, backgroundColor: BG },
+  shadow: {
+    shadowColor: '#1c2333',
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 3,
+  },
+  hero: {
+    backgroundColor: PRIMARY,
+    paddingHorizontal: 16,
+    paddingTop: 4,
+    paddingBottom: 22,
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
+  },
+  heroTitle: { color: '#fff', fontSize: 24, fontWeight: '700' },
+  heroSub: { color: '#cfdcff', fontSize: 14, marginTop: 2, marginBottom: 16 },
+  tiles: { flexDirection: 'row', gap: 10 },
+  tile: {
     flex: 1,
     backgroundColor: '#fff',
+    borderRadius: 14,
     borderWidth: 2,
-    borderRadius: 12,
-    padding: 10,
+    borderColor: 'transparent',
+    paddingVertical: 12,
     alignItems: 'center',
   },
-  summaryNum: { fontSize: 24, fontWeight: '700' },
-  summaryLabel: { fontSize: 12, color: '#555' },
+  tileNum: { fontSize: 26, fontWeight: '800' },
+  tileLabel: { fontSize: 12, color: MUTED, marginTop: 2 },
   card: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#fff',
-    borderRadius: 12,
+    borderRadius: 16,
     padding: 14,
-    marginBottom: 10,
+    paddingLeft: 18,
+    marginBottom: 12,
+    overflow: 'hidden',
   },
-  name: { fontSize: 16, fontWeight: '600', marginBottom: 2 },
-  sub: { fontSize: 13, color: '#666' },
-  badge: { borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4 },
-  badgeText: { color: '#fff', fontSize: 12, fontWeight: '600' },
-  empty: { textAlign: 'center', marginTop: 60, color: '#777', fontSize: 15 },
-  footer: {
-    position: 'absolute',
-    left: 16,
-    right: 16,
-    bottom: 16,
-    flexDirection: 'row',
-    gap: 8,
-  },
-  btn: {
-    backgroundColor: '#2f5fd0',
-    padding: 14,
-    borderRadius: 12,
+  strip: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 5 },
+  iconWrap: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: BG,
     alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
   },
-  btnAlt: { backgroundColor: '#555' },
-  btnText: { color: '#fff', fontWeight: '600', fontSize: 15 },
+  icon: { fontSize: 22 },
+  name: { fontSize: 16, fontWeight: '700', color: TEXT, marginBottom: 2 },
+  sub: { fontSize: 13, color: MUTED },
+  badge: { borderRadius: 10, paddingHorizontal: 10, paddingVertical: 4 },
+  badgeText: { fontSize: 12, fontWeight: '700' },
+  days: { fontSize: 12, marginTop: 6, fontWeight: '600' },
+  emptyWrap: { alignItems: 'center', marginTop: 50, paddingHorizontal: 30 },
+  emptyIcon: { fontSize: 54, marginBottom: 10 },
+  emptyTitle: { fontSize: 18, fontWeight: '700', color: TEXT, marginBottom: 6 },
+  emptyText: { fontSize: 14, color: MUTED, textAlign: 'center' },
+  fab: {
+    position: 'absolute',
+    right: 20,
+    bottom: 28,
+    backgroundColor: PRIMARY,
+    paddingHorizontal: 22,
+    paddingVertical: 15,
+    borderRadius: 30,
+  },
+  fabText: { color: '#fff', fontSize: 16, fontWeight: '700' },
 });

@@ -4,6 +4,7 @@ import { getAllDocuments, getSetting, setNotificationId } from './db';
 import { parseISODate } from './utils';
 
 let channelId = null;
+let categoriesReady = false;
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -13,6 +14,25 @@ Notifications.setNotificationHandler({
     shouldSetBadge: false,
   }),
 });
+
+async function setupCategories() {
+  if (categoriesReady) return;
+  try {
+    await Notifications.setNotificationCategoryAsync('call', [
+      {
+        identifier: 'answer',
+        buttonTitle: 'Answer',
+        options: { opensAppToForeground: true },
+      },
+      {
+        identifier: 'decline',
+        buttonTitle: 'Decline',
+        options: { opensAppToForeground: false, isDestructive: true },
+      },
+    ]);
+    categoriesReady = true;
+  } catch (e) {}
+}
 
 export async function requestPermissions() {
   try {
@@ -27,6 +47,7 @@ export async function requestPermissions() {
         channelId = null;
       }
     }
+    await setupCategories();
     const current = await Notifications.getPermissionsAsync();
     if (current.granted) return true;
     const req = await Notifications.requestPermissionsAsync();
@@ -43,7 +64,41 @@ function withChannel(trigger) {
 export async function getReminderSettings() {
   const enabled = (await getSetting('remindersEnabled', 'true')) === 'true';
   const daysBefore = parseInt(await getSetting('daysBefore', '7'), 10);
-  return { enabled, daysBefore };
+  const style = await getSetting('reminderStyle', 'notification');
+  return { enabled, daysBefore, style };
+}
+
+export function buildContent(style, doc) {
+  const data = {
+    type: style,
+    docId: doc.id,
+    name: doc.name,
+    category: doc.category,
+    expiryDate: doc.expiry_date,
+  };
+  if (style === 'call') {
+    return {
+      title: 'Incoming reminder call',
+      body: `${doc.name} (${doc.category}) expires on ${doc.expiry_date}.`,
+      sound: 'default',
+      categoryIdentifier: 'call',
+      data,
+    };
+  }
+  if (style === 'alarm') {
+    return {
+      title: 'Alarm: document expiring',
+      body: `${doc.name} (${doc.category}) expires on ${doc.expiry_date}.`,
+      sound: 'default',
+      data,
+    };
+  }
+  return {
+    title: 'Document expiring soon',
+    body: `${doc.name} (${doc.category}) expires on ${doc.expiry_date}.`,
+    sound: 'default',
+    data,
+  };
 }
 
 export async function cancelReminder(doc) {
@@ -56,7 +111,7 @@ export async function cancelReminder(doc) {
 
 export async function scheduleReminder(doc) {
   await cancelReminder(doc);
-  const { enabled, daysBefore } = await getReminderSettings();
+  const { enabled, daysBefore, style } = await getReminderSettings();
   if (!enabled) {
     await setNotificationId(doc.id, null);
     return;
@@ -72,11 +127,9 @@ export async function scheduleReminder(doc) {
   }
 
   try {
+    await setupCategories();
     const id = await Notifications.scheduleNotificationAsync({
-      content: {
-        title: 'Document expiring soon',
-        body: `${doc.name} (${doc.category}) expires on ${doc.expiry_date}.`,
-      },
+      content: buildContent(style, doc),
       trigger: withChannel({
         type: Notifications.SchedulableTriggerInputTypes.DATE,
         date: trigger,
@@ -96,11 +149,16 @@ export async function rescheduleAll() {
 }
 
 export async function sendTestNotification() {
+  const { style } = await getReminderSettings();
+  await setupCategories();
+  const sample = {
+    id: 0,
+    name: 'Passport',
+    category: 'Passport',
+    expiry_date: 'in 7 days',
+  };
   await Notifications.scheduleNotificationAsync({
-    content: {
-      title: 'Test reminder',
-      body: 'Notifications are working.',
-    },
+    content: buildContent(style, sample),
     trigger: withChannel({
       type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
       seconds: 5,
