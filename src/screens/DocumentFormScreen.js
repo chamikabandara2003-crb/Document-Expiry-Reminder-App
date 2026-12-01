@@ -9,7 +9,7 @@ import {
   Alert,
   Platform,
 } from 'react-native';
-import DateTimePicker from '@react-native-community/datetimepicker';
+import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { addDocument, updateDocument, deleteDocument, getDocument } from '../db';
 import { scheduleReminder, cancelReminder } from '../notifications';
 import { CATEGORIES, toISODate, parseISODate } from '../utils';
@@ -35,12 +35,29 @@ export default function DocumentFormScreen({ route, navigation }) {
     }
   }, [id]);
 
-  const onPick = (event, date) => {
-    const which = picker;
-    if (Platform.OS === 'android') setPicker(null);
-    if (!date) return;
+  const applyDate = (which, date) => {
     if (which === 'issue') setIssueDate(date);
     if (which === 'expiry') setExpiryDate(date);
+  };
+
+  const openPicker = (which) => {
+    const current = which === 'issue' ? issueDate : expiryDate;
+    if (Platform.OS === 'android') {
+      DateTimePickerAndroid.open({
+        value: current,
+        mode: 'date',
+        onChange: (event, date) => {
+          if (event.type !== 'set' || !date) return;
+          applyDate(which, date);
+        },
+      });
+    } else {
+      setPicker(which);
+    }
+  };
+
+  const onIosChange = (event, date) => {
+    if (date) applyDate(picker, date);
   };
 
   const save = async () => {
@@ -109,27 +126,27 @@ export default function DocumentFormScreen({ route, navigation }) {
       </View>
 
       <Text style={styles.label}>Issue date</Text>
-      <TouchableOpacity style={styles.input} onPress={() => setPicker('issue')}>
+      <TouchableOpacity style={styles.input} onPress={() => openPicker('issue')}>
         <Text>{toISODate(issueDate)}</Text>
       </TouchableOpacity>
 
       <Text style={styles.label}>Expiry date</Text>
-      <TouchableOpacity style={styles.input} onPress={() => setPicker('expiry')}>
+      <TouchableOpacity style={styles.input} onPress={() => openPicker('expiry')}>
         <Text>{toISODate(expiryDate)}</Text>
       </TouchableOpacity>
 
-      {picker && (
-        <DateTimePicker
-          value={picker === 'issue' ? issueDate : expiryDate}
-          mode="date"
-          display={Platform.OS === 'ios' ? 'inline' : 'default'}
-          onChange={onPick}
-        />
-      )}
       {Platform.OS === 'ios' && picker && (
-        <TouchableOpacity style={styles.doneBtn} onPress={() => setPicker(null)}>
-          <Text style={styles.btnText}>Done</Text>
-        </TouchableOpacity>
+        <View>
+          <DateTimePicker
+            value={picker === 'issue' ? issueDate : expiryDate}
+            mode="date"
+            display="inline"
+            onChange={onIosChange}
+          />
+          <TouchableOpacity style={styles.doneBtn} onPress={() => setPicker(null)}>
+            <Text style={styles.btnText}>Done</Text>
+          </TouchableOpacity>
+        </View>
       )}
 
       <TouchableOpacity style={styles.saveBtn} onPress={save}>
