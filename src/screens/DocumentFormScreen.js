@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { addDocument, updateDocument, deleteDocument, getDocument } from '../db';
+import { scheduleReminder, cancelReminder } from '../notifications';
 import { CATEGORIES, toISODate, parseISODate } from '../utils';
 
 export default function DocumentFormScreen({ route, navigation }) {
@@ -57,11 +58,14 @@ export default function DocumentFormScreen({ route, navigation }) {
       issueDate: toISODate(issueDate),
       expiryDate: toISODate(expiryDate),
     };
+    let docId = id;
     if (id) {
       await updateDocument(id, data);
     } else {
-      await addDocument(data);
+      docId = await addDocument(data);
     }
+    const saved = await getDocument(docId);
+    await scheduleReminder(saved);
     navigation.goBack();
   };
 
@@ -72,6 +76,8 @@ export default function DocumentFormScreen({ route, navigation }) {
         text: 'Delete',
         style: 'destructive',
         onPress: async () => {
+          const doc = await getDocument(id);
+          await cancelReminder(doc);
           await deleteDocument(id);
           navigation.goBack();
         },
