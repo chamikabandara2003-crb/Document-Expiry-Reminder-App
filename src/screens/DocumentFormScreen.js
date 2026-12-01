@@ -8,10 +8,13 @@ import {
   ScrollView,
   Alert,
   Platform,
+  ActivityIndicator,
 } from 'react-native';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { addDocument, updateDocument, deleteDocument, getDocument } from '../db';
 import { scheduleReminder, cancelReminder } from '../notifications';
+import { pickImage, recognizeText } from '../ocr';
+import { extractDates } from '../dateParser';
 import { CATEGORIES, toISODate, parseISODate } from '../utils';
 
 export default function DocumentFormScreen({ route, navigation }) {
@@ -21,6 +24,7 @@ export default function DocumentFormScreen({ route, navigation }) {
   const [issueDate, setIssueDate] = useState(new Date());
   const [expiryDate, setExpiryDate] = useState(new Date());
   const [picker, setPicker] = useState(null);
+  const [scanning, setScanning] = useState(false);
 
   useEffect(() => {
     navigation.setOptions({ title: id ? 'Edit Document' : 'Add Document' });
@@ -58,6 +62,52 @@ export default function DocumentFormScreen({ route, navigation }) {
 
   const onIosChange = (event, date) => {
     if (date) applyDate(picker, date);
+  };
+
+  const runScan = async (fromCamera) => {
+    try {
+      const base64 = await pickImage(fromCamera);
+      if (!base64) return;
+      setScanning(true);
+      const text = await recognizeText(base64);
+      const { issueDate: foundIssue, expiryDate: foundExpiry } = extractDates(text);
+
+      if (!foundIssue && !foundExpiry) {
+        Alert.alert(
+          'No dates found',
+          'Could not find any dates in the photo. Try a clearer photo or enter the dates manually.'
+        );
+        return;
+      }
+
+      if (foundIssue) setIssueDate(foundIssue);
+      if (foundExpiry) {
+        setExpiryDate(foundExpiry);
+        if (!foundIssue && foundExpiry < issueDate) setIssueDate(foundExpiry);
+      }
+
+      Alert.alert(
+        'Scan result',
+        `Issue date: ${foundIssue ? toISODate(foundIssue) : 'not found'}\nExpiry date: ${
+          foundExpiry ? toISODate(foundExpiry) : 'not found'
+        }\n\nPlease check the dates before saving.`
+      );
+    } catch (e) {
+      Alert.alert(
+        'Scan failed',
+        'Could not read the document. Check your internet connection or enter the dates manually.'
+      );
+    } finally {
+      setScanning(false);
+    }
+  };
+
+  const startScan = () => {
+    Alert.alert('Scan document', 'Choose where to get the photo from.', [
+      { text: 'Camera', onPress: () => runScan(true) },
+      { text: 'Gallery', onPress: () => runScan(false) },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
   };
 
   const save = async () => {
@@ -104,6 +154,17 @@ export default function DocumentFormScreen({ route, navigation }) {
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={{ padding: 16 }}>
+      <TouchableOpacity style={styles.scanBtn} onPress={startScan} disabled={scanning}>
+        {scanning ? (
+          <View style={styles.scanRow}>
+            <ActivityIndicator color="#2f5fd0" />
+            <Text style={styles.scanText}>  Reading document...</Text>
+          </View>
+        ) : (
+          <Text style={styles.scanText}>Scan document to fill dates</Text>
+        )}
+      </TouchableOpacity>
+
       <Text style={styles.label}>Document name</Text>
       <TextInput
         style={styles.input}
@@ -164,6 +225,17 @@ export default function DocumentFormScreen({ route, navigation }) {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#f4f6fa' },
+  scanBtn: {
+    backgroundColor: '#e8efff',
+    borderWidth: 1,
+    borderColor: '#2f5fd0',
+    borderStyle: 'dashed',
+    padding: 14,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  scanRow: { flexDirection: 'row', alignItems: 'center' },
+  scanText: { color: '#2f5fd0', fontWeight: '600', fontSize: 15 },
   label: { fontWeight: '600', marginTop: 14, marginBottom: 6 },
   input: {
     backgroundColor: '#fff',
