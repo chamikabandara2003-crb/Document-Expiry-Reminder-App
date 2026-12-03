@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "app",
+    "name": "Document Expiry Reminder",
     "slug": "app",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -10,6 +10,8 @@
       "supportsTablet": true
     },
     "android": {
+      "package": "com.chamika.documentexpiryreminder",
+      "permissions": ["POST_NOTIFICATIONS", "CAMERA"],
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -22,7 +24,15 @@
     },
     "plugins": [
       "expo-sqlite",
-      "@react-native-community/datetimepicker"
+      "@react-native-community/datetimepicker",
+      "expo-notifications",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Allow the app to use the camera to scan documents.",
+          "photosPermission": "Allow the app to access photos to scan documents."
+        }
+      ]
     ]
   }
 }
